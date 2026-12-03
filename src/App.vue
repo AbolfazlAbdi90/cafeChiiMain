@@ -1,38 +1,433 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+
+type MenuCategory =
+  | 'قهوه'
+  | 'چای'
+  | 'دمنوش'
+  | 'آیس کافی'
+  | 'شیک'
+  | 'موکتل'
+  | 'شربت'
+  | 'بستنی'
+  | 'صبحانه'
+  | 'نیمرو و املت'
+  | 'پیش‌غذا و غذا'
+
+type MenuItem = {
+  id: string
+  name: string
+  price: string
+  numericPrice: number | null
+  image: string
+  category: MenuCategory
+}
+
+type CartItem = {
+  id: string
+  name: string
+  image: string
+  price: number
+  quantity: number
+}
+
+type MenuGroup = { category: MenuCategory; items: [string, string][] }
+type ImageMap = Record<MenuCategory, string[]>
 
 const activeMenu = ref(false)
+const activeCategory = ref('همه')
+const search = ref('')
+const categoryScroller = ref<HTMLElement | null>(null)
+const isCartOpen = ref(false)
+const CART_STORAGE_KEY = 'cafe-chi-cart'
 
-const menuItems = [
+const categories = [
+  'همه',
+  'قهوه',
+  'چای',
+  'دمنوش',
+  'آیس کافی',
+  'شیک',
+  'موکتل',
+  'شربت',
+  'بستنی',
+  'صبحانه',
+  'نیمرو و املت',
+  'پیش‌غذا و غذا',
+] as const
+
+const images: ImageMap = {
+  قهوه: [
+    'photo-1442512595331-e89e73853f31',
+    'photo-1495474472287-4d71bcdd2085',
+    'photo-1509042239860-f550ce710b93',
+    'photo-1511920170033-f8396924c348',
+    'photo-1461023058943-07fcbe16d735',
+  ],
+  چای: [
+    'photo-1544787219-7f47ccb76574',
+    'photo-1576092768241-dec231879fc3',
+    'photo-1540555700478-4be289fbecef',
+  ],
+  دمنوش: [
+    'photo-1544787219-7f47ccb76574',
+    'photo-1576092768241-dec231879fc3',
+    'photo-1515823064-d6e0c04616a7',
+  ],
+  'آیس کافی': [
+    'photo-1517701604599-bb29b565090c',
+    'photo-1461023058943-07fcbe16d735',
+    'photo-1498804103079-a6351b050096',
+    'photo-1511920170033-f8396924c348',
+  ],
+  شیک: [
+    'photo-1572490122747-3968b75cc699',
+    'photo-1541658016709-82535e94bc69',
+    'photo-1553787499-6f9133860278',
+  ],
+  موکتل: [
+    'photo-1513558161293-cdaf765edfd4',
+    'photo-1536935338788-846bb9981813',
+    'photo-1544145945-f90425340c7e',
+  ],
+  شربت: ['photo-1513558161293-cdaf765edfd4', 'photo-1544145945-f90425340c7e'],
+  بستنی: [
+    'photo-1563805042-7684c019e1cb',
+    'photo-1501446529957-6226bd447c46',
+    'photo-1497034825429-c343d7c6a68f',
+  ],
+  صبحانه: [
+    'photo-1533089860892-a7c6f0a88666',
+    'photo-1525351484163-7529414344d8',
+    'photo-1528207776546-365bb710ee93',
+  ],
+  'نیمرو و املت': [
+    'photo-1525351484163-7529414344d8',
+    'photo-1528207776546-365bb710ee93',
+    'photo-1533089860892-a7c6f0a88666',
+  ],
+  'پیش‌غذا و غذا': [
+    'photo-1513104890138-7c749659a591',
+    'photo-1568901346375-23c9450c58cd',
+    'photo-1573080496219-bb080dd4f877',
+    'photo-1555939594-58d7cb561ad1',
+    'photo-1565299624946-b28f40a0ae38',
+    'photo-1550547660-d9450f859349',
+  ],
+}
+
+const menu: MenuGroup[] = [
   {
-    title: 'قهوه‌های گرم',
-    description: 'عطر دلنشین قهوه، برای لحظه‌های خاص',
-    image:
-      'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=700&q=85',
-    items: ['اسپرسو', 'آمریکانو', 'کاپوچینو', 'لاته'],
+    category: 'قهوه',
+    items: [
+      ['اسپرسو روبوستا', '۱۰۰'],
+      ['اسپرسو عربیکا', '۱۳۰'],
+      ['اسپیرلوکس', '۱۵۰'],
+      ['آمریکانو', '۱۳۰'],
+      ['لاته', '۱۶۰'],
+      ['لاته طعم‌دار', '۲۲۰'],
+      ['کاپوچینو', '۲۷۰'],
+      ['هات چاکلت', '۲۲۰'],
+      ['وایت چاکلت', '۱۷۰'],
+      ['نسکافه', '۱۷۰'],
+      ['پیچی چاکلت', '۱۹۰'],
+      ['استیکر چاکلت', '۲۰۰'],
+      ['کورتادو', '۱۵۰'],
+      ['داکونا', '۱۷۰'],
+      ['ماکیاتو', '۱۸۰'],
+      ['موکا', '۱۸۰'],
+      ['قهوه ترک', '۱۶۰'],
+      ['قهوه یونانی', '۱۷۰'],
+      ['آفوگاتو', '۱۷۰'],
+      ['قهوه پدری', '۲۲۰'],
+    ],
   },
   {
-    title: 'چای و دمنوش',
-    description: 'یک فنجان آرامش در روزهای شلوغ',
-    image:
-      'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=700&q=85',
-    items: ['چای ایرانی', 'چای ماسالا', 'دمنوش آرامش', 'چای سبز'],
+    category: 'چای',
+    items: [
+      ['چای مراکشی', '۱۷۰'],
+      ['چای ترش و زنجبیل', '۱۴۰'],
+      ['چای سبز و گل سرخ', '۱۵۰'],
+      ['چای ماسالا', '۱۷۰'],
+      ['چای کرک', '۱۷۰'],
+      ['چای ماچا', '۲۲۰'],
+      ['چای اسپیرولینا', '۲۷۰'],
+      ['چای تارو', '۲۲۰'],
+    ],
   },
   {
-    title: 'آیس کافی و شیک',
-    description: 'خنک، تازه و دوست‌داشتنی',
-    image:
-      'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=700&q=85',
-    items: ['آیس لاته', 'آیس آمریکانو', 'شیک شکلات', 'فراپه'],
+    category: 'دمنوش',
+    items: [
+      ['گل گاوزبان و بابونه', '۱۲۰'],
+      ['دانچیبا و نعنا', '۱۳۰'],
+      ['بهار نارنج و به لیمو', '۱۴۰'],
+      ['آویشن و پونه', '۱۴۰'],
+      ['آرمنوش', '۱۷۰'],
+      ['سنبل‌الطیب و اسطوخودوس', '۱۴۰'],
+    ],
   },
   {
-    title: 'صبحانه و میان‌وعده',
-    description: 'طعم خوشمزه برای شروع یک روز خوب',
-    image:
-      'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=700&q=85',
-    items: ['صبحانه انگلیسی', 'پنکیک', 'کیک روز', 'کروسان'],
+    category: 'آیس کافی',
+    items: [
+      ['آیس آمریکانو', '۱۴۰'],
+      ['آیس لاته', '۱۷۰'],
+      ['آیس لاته طعم‌دار', '۱۹۰'],
+      ['آیس ماکیاتو', '۱۹۰'],
+      ['آیس موکا', '۱۹۰'],
+      ['آیس توت فرنگی', '۱۹۰'],
+      ['آیس ماچا', '۲۲۰'],
+      ['آیس نوتلا', '۲۳۰'],
+      ['آیس فرایه', '۲۰۰'],
+      ['آیس اسپیرولینا', '۲۸۰'],
+      ['آیس تارو', '۲۳۰'],
+      ['آیس لوتوس', '۲۳۰'],
+      ['کافه گلاسه', '۲۵۰'],
+    ],
+  },
+  {
+    category: 'شیک',
+    items: [
+      ['شیک وانیل', '۲۱۰'],
+      ['شیک شکلات', '۲۱۰'],
+      ['شیک توت فرنگی', '۲۱۰'],
+      ['شیک استوایی', '۲۲۰'],
+      ['شیک نسکافه', '۲۲۰'],
+      ['شیک نوتلا', '۲۵۰'],
+      ['شیک اورئو', '۲۴۰'],
+      ['شیک معجون', '۳۰۰'],
+      ['شیک موز شکلات', '۲۵۰'],
+      ['شیک کارامل', '۲۲۰'],
+      ['شیک قهوه', '۲۵۰'],
+      ['شیک بادام زمینی', '۲۵۰'],
+      ['شیک نوستالژی', '۲۷۰'],
+      ['شیک اسمارتیز', '۲۳۰'],
+    ],
+  },
+  {
+    category: 'موکتل',
+    items: [
+      ['اوشن دیپ', '۲۴۰'],
+      ['لوکا', '۲۲۰'],
+      ['موهیتو', '۱۸۰'],
+      ['رد موهیتو', '۲۲۰'],
+      ['بلو هاوایی', '۲۰۰'],
+      ['سان ست', '۲۰۰'],
+      ['روی راجرز', '۳۰۰'],
+      ['لوسیفر', '۲۲۰'],
+      ['جامائیکایی', '۲۲۰'],
+      ['لیما جوی', '۲۷۰'],
+    ],
+  },
+  {
+    category: 'شربت',
+    items: [
+      ['سکنجبین', '۱۳۰'],
+      ['بهار نارنج', '۱۳۰'],
+      ['زعفران', '۱۵۰'],
+      ['میکس', '۱۸۰'],
+    ],
+  },
+  {
+    category: 'بستنی',
+    items: [
+      ['معجون', ''],
+      ['هوچ بستنی', ''],
+      ['بستنی اسکوپی', '۲۷۰'],
+      ['اسموتی', ''],
+    ],
+  },
+  {
+    category: 'صبحانه',
+    items: [
+      ['نیمرو', '۱۵۰'],
+      ['نیمرو شکاری', '۲۰۰'],
+      ['نیمرو قیساوا', '۲۰۰'],
+      ['نیمرو و تن ماهی', '۲۵۰'],
+      ['نیمرو قارچ و سوسیس', '۲۲۰'],
+      ['صبحانه انگلیسی', '۵۵۰'],
+      ['صبحانه ایرانی', '۴۵۰'],
+      ['صبحانه آمریکایی', '۴۰۰'],
+    ],
+  },
+  {
+    category: 'نیمرو و املت',
+    items: [
+      ['املت ربی', '۱۷۰'],
+      ['املت گوجه', '۲۲۰'],
+      ['املت پنیر', '۲۲۰'],
+      ['املت تن ماهی', '۲۷۰'],
+      ['املت قارچ و سوسیس', '۲۵۰'],
+      ['املت شکاری', '۲۲۰'],
+      ['املت بیف اسپایسی', '۵۵۰'],
+      ['املت قارچ', '۲۰۰'],
+      ['املت سیب زمینی', '۲۰۰'],
+      ['املت شاپوری', '۲۲۰'],
+      ['املت شاهی', '۳۲۰'],
+    ],
+  },
+  {
+    category: 'پیش‌غذا و غذا',
+    items: [
+      ['سیب زمینی ساده', '۲۵۰'],
+      ['سیب ویژه', '۴۰۰'],
+      ['چیپس و پنیر ویژه', '۴۰۰'],
+      ['چیپس و پنیر', '۲۵۰'],
+      ['اسنک', '۱۸۰'],
+      ['سیب رویال', '۴۵۰'],
+      ['سوخاری کیلویی', '۴۵۰'],
+      ['سالاد سزار', '۴۵۰'],
+      ['پاستا', '۴۸۰'],
+      ['ساندویچ کراکف', '۳۵۰'],
+      ['رویال برگر', '۴۵۰'],
+      ['ساندویچ فیله', '۳۵۰'],
+      ['ساندویچ ژامبون', '۳۰۰'],
+      ['بندری پرسی', '۲۵۰'],
+      ['ساندویچ بمب', '۴۵۰'],
+    ],
   },
 ]
+
+const toEnglishDigits = (value: string | number): string =>
+  String(value)
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+
+const getNumericPrice = (value: string): number | null => {
+  const normalized = toEnglishDigits(value).replace(/[,٬\s]/g, '')
+  if (!normalized || !/^\d+(\.\d+)?$/.test(normalized)) return null
+  const price = Number(normalized)
+  return Number.isFinite(price) && price > 0 ? price : null
+}
+
+const formatPrice = (value: number): string =>
+  new Intl.NumberFormat('fa-IR').format(Number(value) || 0)
+
+const readCart = (): CartItem[] => {
+  if (typeof window === 'undefined') return []
+  try {
+    const saved = window.localStorage.getItem(CART_STORAGE_KEY)
+    const parsed: unknown = saved ? JSON.parse(saved) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (item): item is CartItem =>
+          !!item &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.image === 'string' &&
+          Number.isFinite(Number(item.price)) &&
+          Number.isInteger(Number(item.quantity)) &&
+          Number(item.quantity) > 0,
+      )
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        image: item.image,
+        price: Number(item.price),
+        quantity: Number(item.quantity),
+      }))
+  } catch {
+    return []
+  }
+}
+
+const cart = ref<CartItem[]>([])
+onMounted(() => {
+  cart.value = readCart()
+})
+
+watch(
+  cart,
+  (newCart) => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(newCart))
+      }
+    } catch (error) {
+      console.error('ذخیره سبد سفارش انجام نشد:', error)
+    }
+  },
+  { deep: true },
+)
+
+const cartCount = computed<number>(() =>
+  cart.value.reduce((total, item) => total + item.quantity, 0),
+)
+const cartTotal = computed<number>(() =>
+  cart.value.reduce((total, item) => total + item.price * item.quantity, 0),
+)
+
+const getImage = (category: MenuCategory, index: number): string => {
+  const list = images[category] || images.قهوه
+  return `https://images.unsplash.com/${list[index % list.length]}?auto=format&fit=crop&w=600&q=85`
+}
+
+const filteredItems = computed(() => {
+  const query = search.value.trim()
+  return menu
+    .filter((group) => activeCategory.value === 'همه' || activeCategory.value === group.category)
+    .map((group) => ({
+      category: group.category,
+      items: group.items
+        .map(
+          ([name, price], index): MenuItem => ({
+            id: `${group.category}-${name}`,
+            name,
+            price,
+            numericPrice: getNumericPrice(price),
+            image: getImage(group.category, index),
+            category: group.category,
+          }),
+        )
+        .filter((item) => item.name.includes(query)),
+    }))
+    .filter((group) => group.items.length > 0)
+})
+
+const addToCart = (item: MenuItem): void => {
+  if (item.numericPrice === null) return
+  const existing = cart.value.find((cartItem) => cartItem.id === item.id)
+  if (existing) existing.quantity += 1
+  else
+    cart.value.push({
+      id: item.id,
+      name: item.name,
+      image: item.image,
+      price: item.numericPrice,
+      quantity: 1,
+    })
+  isCartOpen.value = true
+}
+
+const increaseQuantity = (id: string): void => {
+  const item = cart.value.find((cartItem) => cartItem.id === id)
+  if (item) item.quantity += 1
+}
+const decreaseQuantity = (id: string): void => {
+  const item = cart.value.find((cartItem) => cartItem.id === id)
+  if (!item) return
+  if (item.quantity <= 1) removeFromCart(id)
+  else item.quantity -= 1
+}
+const removeFromCart = (id: string): void => {
+  cart.value = cart.value.filter((item) => item.id !== id)
+}
+const clearCart = (): void => {
+  cart.value = []
+}
+const selectCategory = (category: string): void => {
+  activeCategory.value = category
+}
+const scrollCategories = (direction: 'right' | 'left'): void => {
+  categoryScroller.value?.scrollBy({
+    left: direction === 'right' ? 220 : -220,
+    behavior: 'smooth',
+  })
+}
+const clearSearch = (): void => {
+  search.value = ''
+  activeCategory.value = 'همه'
+}
 
 const galleryImages = [
   'photo-1442512595331-e89e73853f31',
@@ -41,7 +436,6 @@ const galleryImages = [
   'photo-1511920170033-f8396924c348',
   'photo-1461023058943-07fcbe16d735',
 ]
-
 const navItems = [
   { label: 'خانه', href: '#home' },
   { label: 'منوی کافه', href: '#menu' },
@@ -119,6 +513,30 @@ const navItems = [
 
         <!-- دکمه‌های سمت چپ -->
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            @click="isCartOpen = true"
+            aria-label="مشاهده سبد سفارش"
+            class="relative flex h-11 items-center gap-2 rounded-full border border-[#D7CBAE] bg-[#FCF8ED] px-3 text-xs font-bold text-[#173D30] transition hover:border-[#B18451] hover:bg-[#F4EBDD] sm:px-4"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              class="h-5 w-5"
+              aria-hidden="true"
+            >
+              <path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 7H6" />
+              <circle cx="10" cy="20" r="1" />
+              <circle cx="18" cy="20" r="1" />
+            </svg>
+            <span class="hidden sm:inline">سبد سفارش</span>
+            <span
+              class="flex min-w-5 h-5 items-center justify-center rounded-full bg-[#A77943] px-1 text-[10px] text-white"
+              >{{ cartCount }}</span
+            >
+          </button>
           <a
             href="#contact"
             class="hidden items-center justify-center gap-2 bg-[#A77943] rounded-full px-5 py-3 text-sm font-bold text-white shadow-[0_5px_15px_rgba(23,61,48,0.13)] transition duration-300 hover:-translate-y-0.5 sm:inline-flex lg:px-6"
@@ -319,68 +737,413 @@ const navItems = [
       </div>
     </section>
 
-    <!-- Menu -->
+    <!-- Integrated Menu -->
     <section id="menu" class="bg-[#F0EEE4] px-4 py-16 sm:px-8 sm:py-20 lg:px-14 lg:py-24">
       <div class="mx-auto max-w-[1400px]">
-        <div class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <!-- Header -->
+        <div class="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
-            <span class="text-xs font-bold tracking-widest text-[#A77943]">TASTE OUR MENU</span>
+            <span class="text-xs font-bold tracking-widest text-[#A77943]"> TASTE OUR MENU </span>
+
             <h2 class="mt-3 text-3xl font-black sm:text-4xl">یه چیزی برای هر سلیقه</h2>
+
             <p class="mt-4 text-sm leading-7 text-[#77796D]">
-              از قهوه‌های کلاسیک تا طعم‌های جدید و هیجان‌انگیز.
+              از میان نوشیدنی‌ها و خوراکی‌های مورد علاقه‌ات انتخاب کن.
             </p>
           </div>
-          <a
-            href="#contact"
-            class="inline-flex w-fit items-center gap-3 rounded-xl border border-[#DADBCD] bg-[#FAF8F2] px-5 py-3 text-sm font-bold transition hover:border-[#294431]"
+
+          <button
+            type="button"
+            @click="isCartOpen = true"
+            class="inline-flex w-fit items-center gap-2 rounded-xl bg-[#76533c] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#60422f]"
           >
-            سفارش و اطلاعات بیشتر
-            <span aria-hidden="true">←</span>
-          </a>
+            مشاهده سبد سفارش
+
+            <span class="rounded-full bg-white/20 px-2 py-0.5 text-xs">
+              {{ cartCount }}
+            </span>
+          </button>
         </div>
 
-        <div class="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <article
-            v-for="(item, index) in menuItems"
-            :key="item.title"
-            class="group overflow-hidden rounded-2xl border border-[#E3E0D4] bg-[#FFFDF8] transition duration-300 hover:-translate-y-1 hover:shadow-xl"
+        <!-- Search -->
+        <div class="relative mb-8">
+          <svg
+            class="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#a58e79]"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
           >
-            <div class="relative overflow-hidden">
-              <img
-                :src="item.image"
-                :alt="item.title"
-                loading="lazy"
-                class="h-52 w-full object-cover transition duration-500 group-hover:scale-105"
-              />
+            <circle cx="11" cy="11" r="7" />
+            <path d="m16 16 4 4" />
+          </svg>
+
+          <input
+            v-model="search"
+            type="search"
+            placeholder="نام نوشیدنی یا غذای مورد نظرت را جستجو کن..."
+            class="h-14 w-full rounded-2xl border border-[#e8ded2] bg-[#fffdf9] px-12 text-xs text-[#49372b] shadow-sm outline-none transition placeholder:text-[#b3a493] focus:border-[#a47d5d] focus:ring-4 focus:ring-[#76533c]/5 sm:text-sm"
+          />
+
+          <button
+            v-if="search"
+            type="button"
+            @click="search = ''"
+            aria-label="پاک کردن جستجو"
+            class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-[#9b8169] hover:text-[#76533c]"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Categories -->
+        <div class="mb-10">
+          <div class="mb-4 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-black text-[#49372b]">دسته‌بندی منو</h3>
+
+              <p class="mt-1 text-[11px] text-[#a18d79]">دسته مورد علاقه‌ات را انتخاب کن</p>
             </div>
 
-            <div class="p-5 sm:p-6">
-              <h3 class="text-xl font-black">{{ item.title }}</h3>
-              <p class="mt-2 text-xs leading-6 text-[#858779]">{{ item.description }}</p>
-
-              <ul class="mt-5 space-y-3 border-t border-[#ECE9DE] pt-4">
-                <li
-                  v-for="drink in item.items"
-                  :key="drink"
-                  class="flex items-center gap-2 text-sm text-[#555F50]"
-                >
-                  <span class="h-1.5 w-1.5 rounded-full bg-[#B68A52]"></span>
-                  {{ drink }}
-                </li>
-              </ul>
-
-              <a
-                href="#contact"
-                class="mt-6 flex items-center justify-between border-t border-[#ECE9DE] pt-4 text-sm font-bold text-[#294431]"
+            <!-- Scroll Buttons -->
+            <div class="flex gap-2 sm:hidden">
+              <!-- Scroll Right -->
+              <button
+                type="button"
+                @click="scrollCategories('right')"
+                aria-label="اسکرول به راست"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#e4d6c7] bg-[#fffdf9] text-[#76533c] shadow-sm transition-all duration-200 hover:border-[#76533c] hover:bg-[#76533c] hover:text-white active:scale-90"
               >
-                اطلاعات سفارش
-                <span aria-hidden="true">←</span>
-              </a>
+                <svg
+                  class="h-6 w-6"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+
+              <!-- Scroll Left -->
+              <button
+                type="button"
+                @click="scrollCategories('left')"
+                aria-label="اسکرول به چپ"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#e4d6c7] bg-[#fffdf9] text-[#76533c] shadow-sm transition-all duration-200 hover:border-[#76533c] hover:bg-[#76533c] hover:text-white active:scale-90"
+              >
+                <svg
+                  class="h-6 w-6"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
             </div>
-          </article>
+          </div>
+
+          <!-- Category List -->
+          <div
+            ref="categoryScroller"
+            class="scrollbar-hide flex gap-2 overflow-x-auto scroll-smooth pb-3"
+          >
+            <button
+              v-for="category in categories"
+              :key="category"
+              type="button"
+              @click="selectCategory(category)"
+              class="shrink-0 rounded-xl border px-5 py-3 text-xs font-bold transition-all sm:text-sm"
+              :class="
+                activeCategory === category
+                  ? 'border-[#76533c] bg-[#76533c] text-white shadow-md'
+                  : 'border-[#e7ddd1] bg-[#fffdf9] text-[#796957] hover:border-[#a47d5d] hover:text-[#76533c]'
+              "
+            >
+              {{ category }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Products -->
+        <div v-if="filteredItems.length" class="space-y-12">
+          <section v-for="group in filteredItems" :key="group.category">
+            <div class="mb-5 flex items-center gap-3">
+              <div>
+                <h3 class="text-xl font-black text-[#49372b]">
+                  {{ group.category }}
+                </h3>
+
+                <p class="mt-1 text-[11px] text-[#a28d78]">{{ group.items.length }} محصول</p>
+              </div>
+
+              <div class="mr-auto h-px flex-1 bg-[#e6dbce]"></div>
+            </div>
+
+            <div
+              class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5"
+            >
+              <article
+                v-for="item in group.items"
+                :key="item.id"
+                class="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#eae0d4] bg-[#fffdf9] transition-all duration-300 hover:-translate-y-1 hover:border-[#c9b39d] hover:shadow-lg hover:shadow-[#76533c]/10 sm:rounded-[20px]"
+              >
+                <!-- Image -->
+                <div class="relative aspect-[5/4] overflow-hidden bg-[#eee5da] sm:aspect-[4/3]">
+                  <img
+                    :src="item.image"
+                    :alt="item.name"
+                    loading="lazy"
+                    class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+
+                  <div
+                    class="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"
+                  ></div>
+
+                  <span
+                    class="absolute right-2 top-2 rounded-lg border border-white/50 bg-[#fffaf2]/90 px-2 py-1 text-[9px] font-bold text-[#76533c] backdrop-blur-md sm:right-3 sm:top-3 sm:px-3 sm:py-1.5 sm:text-[10px]"
+                  >
+                    {{ group.category }}
+                  </span>
+                </div>
+
+                <!-- Product Info -->
+                <div class="flex flex-1 flex-col p-2.5 sm:p-4">
+                  <div class="min-h-[42px] sm:min-h-[52px]">
+                    <h4
+                      class="line-clamp-2 text-xs font-extrabold leading-6 text-[#49372b] sm:text-base sm:leading-7"
+                    >
+                      {{ item.name }}
+                    </h4>
+                  </div>
+
+                  <!-- Price -->
+                  <div
+                    class="mt-2 flex min-w-0 items-center justify-between gap-1 rounded-lg border border-[#eee5db] bg-[#faf7f1] px-2 py-2 sm:mt-3 sm:rounded-xl sm:px-3 sm:py-2.5"
+                  >
+                    <span class="shrink-0 text-[9px] font-medium text-[#a28d78] sm:text-xs">
+                      قیمت
+                    </span>
+
+                    <div class="flex min-w-0 items-center gap-1">
+                      <span
+                        v-if="item.price"
+                        class="truncate text-[11px] font-black text-[#76533c] sm:text-base"
+                      >
+                        {{ item.price }}
+                      </span>
+
+                      <span v-else class="text-[10px] font-semibold text-[#a28d78] sm:text-[11px]">
+                        استعلام
+                      </span>
+
+                      <span
+                        v-if="item.price"
+                        class="shrink-0 text-[8px] text-[#a28d78] sm:text-[10px]"
+                      >
+                        تومان
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Add To Cart -->
+                  <button
+                    v-if="item.numericPrice !== null"
+                    type="button"
+                    @click="addToCart(item)"
+                    class="mt-2.5 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#76533c] px-2 py-2 text-[10px] font-bold text-white transition hover:bg-[#60422f] active:scale-[0.97] sm:mt-3 sm:min-h-11 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-3 sm:text-xs"
+                  >
+                    <span aria-hidden="true">＋</span>
+                    <span class="sm:hidden">افزودن</span>
+                    <span class="hidden sm:inline">افزودن به سفارش</span>
+                  </button>
+
+                  <!-- Unavailable Price -->
+                  <div
+                    v-else
+                    class="mt-2.5 flex min-h-9 items-center justify-center rounded-lg border border-dashed border-[#e5d8c9] bg-[#f7f2eb] px-1.5 py-2 text-center text-[9px] font-medium leading-4 text-[#9b8169] sm:mt-3 sm:min-h-11 sm:rounded-xl sm:px-2 sm:text-xs"
+                  >
+                    قیمت نیاز به استعلام دارد
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+
+        <!-- Empty Search Result -->
+        <div
+          v-else
+          class="rounded-3xl border border-dashed border-[#dfd2c3] bg-[#fffdf9] px-5 py-16 text-center"
+        >
+          <div
+            class="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f1e9df] text-3xl"
+          >
+            🔎
+          </div>
+
+          <h3 class="text-lg font-black text-[#49372b]">محصولی پیدا نشد!</h3>
+
+          <p class="mt-2 text-sm text-[#a28d78]">عبارت دیگری را جستجو کن.</p>
+
+          <button
+            type="button"
+            @click="clearSearch"
+            class="mt-6 rounded-xl bg-[#76533c] px-6 py-3 text-xs font-bold text-white hover:bg-[#60422f]"
+          >
+            نمایش همه محصولات
+          </button>
         </div>
       </div>
     </section>
+
+    <!-- Shared cart drawer -->
+    <div
+      v-if="isCartOpen"
+      class="fixed inset-0 z-[70] flex justify-end bg-[#24180f]/45 backdrop-blur-[2px]"
+      @click.self="isCartOpen = false"
+    >
+      <aside
+        class="flex h-full w-full max-w-md flex-col border-r border-[#e7ddd1] bg-[#fffdf9] shadow-2xl"
+        aria-label="سبد سفارش"
+      >
+        <div class="flex items-center justify-between border-b border-[#eee5db] px-5 py-5">
+          <div>
+            <h3 class="text-lg font-black text-[#49372b]">سبد سفارش</h3>
+            <p class="mt-1 text-xs text-[#a28d78]">{{ cartCount }} آیتم انتخاب‌شده</p>
+          </div>
+          <button
+            type="button"
+            @click="isCartOpen = false"
+            class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3eee7] text-lg text-[#76533c]"
+            aria-label="بستن سبد سفارش"
+          >
+            ×
+          </button>
+        </div>
+        <div v-if="cart.length" class="flex-1 space-y-3 overflow-y-auto p-4">
+          <article
+            v-for="item in cart"
+            :key="item.id"
+            class="flex gap-3 rounded-2xl border border-[#eee5db] bg-white p-3"
+          >
+            <img
+              :src="item.image"
+              :alt="item.name"
+              class="h-20 w-20 shrink-0 rounded-xl object-cover"
+            />
+            <div class="min-w-0 flex-1">
+              <h4 class="truncate text-sm font-bold text-[#49372b]">{{ item.name }}</h4>
+              <p class="mt-1 text-xs font-semibold text-[#8f7258]">
+                {{ formatPrice(item.price) }} تومان
+              </p>
+              <div class="mt-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 rounded-lg bg-[#f5f0e9] p-1">
+                  <button
+                    type="button"
+                    @click="increaseQuantity(item.id)"
+                    class="flex h-7 w-7 items-center justify-center rounded-md bg-white text-base font-bold text-[#76533c] shadow-sm"
+                    :aria-label="`افزایش تعداد ${item.name}`"
+                  >
+                    +
+                  </button>
+                  <span class="min-w-5 text-center text-xs font-black text-[#49372b]">{{
+                    formatPrice(item.quantity)
+                  }}</span>
+                  <button
+                    type="button"
+                    @click="decreaseQuantity(item.id)"
+                    class="flex h-7 w-7 items-center justify-center rounded-md bg-white text-base font-bold text-[#76533c] shadow-sm"
+                    :aria-label="`کاهش تعداد ${item.name}`"
+                  >
+                    −
+                  </button>
+                </div>
+                <span class="text-xs font-black text-[#49372b]"
+                  >{{ formatPrice(item.price * item.quantity) }} تومان</span
+                >
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="removeFromCart(item.id)"
+              aria-label="حذف محصول از سبد سفارش"
+              title="حذف محصول"
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#eadbd0] bg-[#fffaf5] text-[#a56b5b] transition-all duration-200 hover:border-red-200 hover:bg-red-50 hover:text-red-600 active:scale-90"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-5 w-5"
+              >
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="m19 6-1 14H6L5 6" />
+                <path d="M10 11v5" />
+                <path d="M14 11v5" />
+              </svg>
+            </button>
+          </article>
+        </div>
+        <div v-else class="flex flex-1 flex-col items-center justify-center px-6 text-center">
+          <div
+            class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f1e9df] text-3xl"
+          >
+            🛒
+          </div>
+          <h4 class="text-base font-black text-[#49372b]">سبد سفارش خالی است</h4>
+          <p class="mt-2 text-xs leading-6 text-[#a28d78]">
+            از منو محصولات مورد علاقه‌ات را انتخاب کن.
+          </p>
+          <button
+            type="button"
+            @click="isCartOpen = false"
+            class="mt-5 rounded-xl bg-[#76533c] px-5 py-3 text-xs font-bold text-white"
+          >
+            بازگشت به منو
+          </button>
+        </div>
+        <div v-if="cart.length" class="border-t border-[#eee5db] bg-[#faf6f0] p-5">
+          <div class="mb-4 flex items-center justify-between">
+            <span class="text-sm font-bold text-[#8f7965]">مبلغ کل سفارش</span
+            ><span class="text-lg font-black text-[#76533c]"
+              >{{ formatPrice(cartTotal) }} تومان</span
+            >
+          </div>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              @click="clearCart"
+              class="rounded-xl border border-[#e4d6c7] px-4 py-3 text-xs font-bold text-[#8f7258] hover:bg-white"
+            >
+              پاک کردن
+            </button>
+            <button
+              type="button"
+              @click="isCartOpen = false"
+              class="flex-1 rounded-xl bg-[#76533c] px-4 py-3 text-xs font-bold text-white hover:bg-[#60422f]"
+            >
+              ادامه انتخاب
+            </button>
+          </div>
+          <p class="mt-3 text-center text-[10px] leading-5 text-[#a28d78]">
+            سفارش فعلاً فقط در همین مرورگر ذخیره می‌شود و هنوز برای کافه ارسال نمی‌شود.
+          </p>
+        </div>
+      </aside>
+    </div>
 
     <!-- About -->
     <section id="about" class="px-4 py-16 sm:px-8 sm:py-20 lg:px-14 lg:py-24">
@@ -906,3 +1669,13 @@ const navItems = [
     </footer>
   </main>
 </template>
+
+<style scoped>
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+</style>

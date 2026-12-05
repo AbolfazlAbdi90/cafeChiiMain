@@ -819,7 +819,7 @@ const navItems = [
             v-model="search"
             type="search"
             placeholder="نام نوشیدنی یا غذای مورد نظرت را جستجو کن..."
-            class="h-14 w-full rounded-2xl border border-[#e8ded2] bg-[#fffdf9] px-12 text-xs text-[#49372b] shadow-sm outline-none transition placeholder:text-[#b3a493] focus:border-[#a47d5d] focus:ring-4 focus:ring-[#76533c]/5 sm:text-sm"
+            class="[&::-webkit-search-cancel-button]:appearance-none h-14 w-full rounded-2xl border border-[#e8ded2] bg-[#fffdf9] px-12 text-xs text-[#49372b] shadow-sm outline-none transition placeholder:text-[#b3a493] focus:border-[#a47d5d] focus:ring-4 focus:ring-[#76533c]/5 sm:text-sm"
           />
 
           <button
@@ -827,7 +827,7 @@ const navItems = [
             type="button"
             @click="search = ''"
             aria-label="پاک کردن جستجو"
-            class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-[#9b8169] hover:text-[#76533c]"
+            class="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-[#9b8169] transition hover:text-[#76533c]"
           >
             ✕
           </button>

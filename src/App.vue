@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 type MenuCategory =
   | 'قهوه'
@@ -39,6 +39,8 @@ const activeCategory = ref('همه')
 const search = ref('')
 const categoryScroller = ref<HTMLElement | null>(null)
 const isCartOpen = ref(false)
+const isMenuInView = ref(false)
+const showMenuTopButton = ref(false)
 const CART_STORAGE_KEY = 'cafe-chi-cart'
 
 const categories = [
@@ -332,8 +334,40 @@ const readCart = (): CartItem[] => {
 }
 
 const cart = ref<CartItem[]>([])
+
+const updateMenuScrollState = (): void => {
+  const menuSection = document.getElementById('menu')
+
+  if (!menuSection) {
+    isMenuInView.value = false
+    showMenuTopButton.value = false
+    return
+  }
+
+  const rect = menuSection.getBoundingClientRect()
+  const isVisible = rect.top < window.innerHeight && rect.bottom > 0
+
+  isMenuInView.value = isVisible
+  showMenuTopButton.value = isVisible && rect.top < -120 && rect.bottom > window.innerHeight * 0.35
+}
+
+const scrollToMenuTop = (): void => {
+  document.getElementById('menu')?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  })
+}
+
 onMounted(() => {
   cart.value = readCart()
+  updateMenuScrollState()
+  window.addEventListener('scroll', updateMenuScrollState, { passive: true })
+  window.addEventListener('resize', updateMenuScrollState)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', updateMenuScrollState)
+  window.removeEventListener('resize', updateMenuScrollState)
 })
 
 watch(
@@ -446,7 +480,7 @@ const navItems = [
 </script>
 
 <template>
-  <main dir="rtl" class="min-h-screen overflow-hidden bg-[#FAF8F2] text-[#243D2D]">
+  <main dir="rtl" class="min-h-screen overflow-x-clip bg-[#FAF8F2] text-[#243D2D]">
     <!-- Header -->
     <header dir="rtl" class="relative z-50 px-3 pt-4 sm:px-6 lg:px-10 lg:pt-6">
       <div
@@ -738,7 +772,10 @@ const navItems = [
     </section>
 
     <!-- Integrated Menu -->
-    <section id="menu" class="bg-[#F0EEE4] px-4 py-16 sm:px-8 sm:py-20 lg:px-14 lg:py-24">
+    <section
+      id="menu"
+      class="scroll-mt-3 bg-[#F0EEE4] px-4 py-16 pb-32 sm:px-8 sm:py-20 sm:pb-20 lg:px-14 lg:py-24"
+    >
       <div class="mx-auto max-w-[1400px]">
         <!-- Header -->
         <div class="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -797,7 +834,9 @@ const navItems = [
         </div>
 
         <!-- Categories -->
-        <div class="mb-10">
+        <div
+          class="sticky top-0 z-40 -mx-4 mb-10 bg-[#F0EEE4]/95 px-4 pb-3 pt-3 backdrop-blur-md sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pt-0"
+        >
           <div class="mb-4 flex items-center justify-between">
             <div>
               <h3 class="text-base font-black text-[#49372b]">دسته‌بندی منو</h3>
@@ -1003,6 +1042,106 @@ const navItems = [
         </div>
       </div>
     </section>
+
+    <!-- Mobile order summary: visible while the customer is browsing the menu -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="translate-y-4 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="translate-y-4 opacity-0"
+    >
+      <div
+        v-if="cart.length && isMenuInView && !isCartOpen"
+        class="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-xl rounded-2xl border border-[#DCCDBA] bg-[#FFFCF6]/95 p-3 shadow-[0_12px_40px_rgba(55,42,28,0.18)] backdrop-blur-xl lg:hidden"
+        dir="rtl"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="mb-2 flex items-center gap-2">
+              <span
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#76533c] text-white"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 7H6" />
+                  <circle cx="10" cy="20" r="1" />
+                  <circle cx="18" cy="20" r="1" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs font-black text-[#49372b]">سفارش شما</p>
+                <p class="text-[10px] text-[#9b8169]">
+                  {{ formatPrice(cartCount) }} عدد انتخاب‌شده
+                </p>
+              </div>
+            </div>
+
+            <div class="scrollbar-hide flex max-w-full gap-1.5 overflow-x-auto">
+              <span
+                v-for="item in cart"
+                :key="item.id"
+                class="shrink-0 rounded-lg bg-[#F2EDE4] px-2.5 py-1.5 text-[10px] font-semibold text-[#76533c]"
+              >
+                {{ item.name }} <span dir="ltr">× {{ formatPrice(item.quantity) }}</span>
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            @click="isCartOpen = true"
+            class="flex min-h-[58px] shrink-0 flex-col items-center justify-center rounded-xl bg-[#76533c] px-3.5 text-white transition hover:bg-[#60422f] active:scale-[0.97]"
+            aria-label="مشاهده جزئیات سبد سفارش"
+          >
+            <span class="text-[10px] font-medium text-white/75">جمع کل</span>
+            <span class="mt-1 whitespace-nowrap text-xs font-black">
+              {{ formatPrice(cartTotal) }}
+            </span>
+            <span class="mt-0.5 text-[9px]">تومان · مشاهده</span>
+          </button>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Return to the beginning of the menu while browsing on mobile -->
+    <Transition
+      enter-active-class="transition duration-200 ease-out"
+      enter-from-class="translate-y-2 opacity-0"
+      enter-to-class="translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="translate-y-0 opacity-100"
+      leave-to-class="translate-y-2 opacity-0"
+    >
+      <button
+        v-if="showMenuTopButton"
+        type="button"
+        @click="scrollToMenuTop"
+        class="fixed bottom-28 left-4 z-[55] flex h-11 items-center gap-2 rounded-full border border-[#DCCDBA] bg-[#FFFCF6]/95 px-4 text-xs font-bold text-[#76533c] shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 lg:hidden"
+        aria-label="بازگشت به ابتدای منو"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4"
+          aria-hidden="true"
+        >
+          <path d="m18 15-6-6-6 6" />
+        </svg>
+        ابتدای منو
+      </button>
+    </Transition>
 
     <!-- Shared cart drawer -->
     <div

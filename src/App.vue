@@ -1139,7 +1139,6 @@ const navItems = [
         >
           <path d="m18 15-6-6-6 6" />
         </svg>
-        ابتدای منو
       </button>
     </Transition>
 
